@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>沫月月塵找不同 · Moyue Moon-Dust Spot the Difference</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:"PingFang TC","Microsoft JhengHei",system-ui,sans-serif;background:linear-gradient(180deg,#0d1530,#1b2a52 55%,#2b3a63);color:#eef3ff;min-height:100vh}
+  header{text-align:center;padding:14px 10px 4px}
+  h1{margin:0;font-size:clamp(20px,5vw,30px);letter-spacing:.08em}
+  .sub{opacity:.75;font-size:13px;margin-top:2px}
+  #hud{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:10px}
+  .pill{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:6px 14px;font-size:14px}
+  .pill b{color:#ffe9a8}
+  #boards{display:flex;gap:10px;justify-content:center;padding:0 10px;flex-wrap:wrap}
+  .board{flex:1 1 320px;max-width:560px;background:#101a38;border:2px solid rgba(168,216,255,.45);border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+  .board h2{margin:0;padding:6px;text-align:center;font-size:14px;background:rgba(255,255,255,.07);letter-spacing:.2em}
+  .scene{position:relative;cursor:pointer;touch-action:manipulation}
+  .scene svg{display:block;width:100%;height:auto}
+  .marker{position:absolute;border:3px solid #ffd95e;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 0 2px rgba(0,0,0,.35),0 0 14px #ffd95e;animation:pop .35s ease}
+  .marker.hint{border-color:#7ee8fa;box-shadow:0 0 0 2px rgba(0,0,0,.35),0 0 16px #7ee8fa;animation:pulse .6s ease 3}
+  @keyframes pop{from{scale:.3;opacity:0}to{scale:1;opacity:1}}
+  @keyframes pulse{50%{scale:1.35}}
+  .shake{animation:shake .3s}
+  @keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+  #msg{text-align:center;min-height:26px;padding:10px;font-size:16px;color:#ffe9a8}
+  #controls{display:flex;gap:10px;justify-content:center;padding:0 10px 22px;flex-wrap:wrap}
+  button{font:inherit;border:0;border-radius:999px;padding:10px 22px;background:linear-gradient(180deg,#ffe9a8,#ffc95e);color:#4a3200;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+  button:active{transform:translateY(1px)}
+  button.ghost{background:rgba(255,255,255,.12);color:#eef3ff;border:1px solid rgba(255,255,255,.35)}
+  button:disabled{opacity:.45;cursor:default}
+  #overlay{position:fixed;inset:0;background:rgba(8,12,28,.78);display:none;align-items:center;justify-content:center;padding:18px;z-index:5}
+  #card{background:linear-gradient(180deg,#22335f,#16224a);border:1px solid rgba(168,216,255,.5);border-radius:20px;padding:26px;max-width:420px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  #card h2{margin:0 0 8px}
+  .stars{font-size:34px;letter-spacing:.15em;color:#ffd95e}
+</style>
+</head>
+<body>
+<header>
+  <h1>🌙 沫月月塵找不同</h1>
+  <div class="sub">Moyue Moon-Dust · Spot the Difference — 左右兩圖，找出不一樣的地方，點下去！</div>
+</header>
+<div id="hud">
+  <span class="pill">關卡 <b id="levelName">-</b></span>
+  <span class="pill">找到 <b id="found">0 / 7</b></span>
+  <span class="pill">時間 <b id="time">0:00</b></span>
+  <span class="pill">失誤 <b id="miss">0</b></span>
+  <span class="pill">分數 <b id="score">0</b></span>
+</div>
+<div id="boards">
+  <div class="board"><h2>原 圖</h2><div class="scene" id="left"></div></div>
+  <div class="board"><h2>月 塵 圖</h2><div class="scene" id="right"></div></div>
+</div>
+<div id="msg">每一關有 7 處不同，點左邊或右邊都可以喔～</div>
+<div id="controls">
+  <button id="hintBtn" class="ghost">💡 提示（剩 <span id="hints">3</span>）</button>
+  <button id="restartBtn" class="ghost">↺ 重玩本關</button>
+  <button id="soundBtn" class="ghost">🔊 音效開</button>
+</div>
+<div id="overlay"><div id="card">
+  <div class="stars" id="stars">★★★</div>
+  <h2 id="ovTitle">過關啦！</h2>
+  <p id="ovText"></p>
+  <button id="nextBtn">下一關 →</button>
+</div></div>
+
+<script>
+"use strict";
+/* ---------- tiny SVG helpers ---------- */
+const S=(x,y,r=2.2,c="#fff")=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" opacity=".9"/>`;
+const star=(x,y,r=6,c="#ffe9a8")=>`<path d="M${x} ${y-r} L${x+r*.28} ${y-r*.28} L${x+r} ${y} L${x+r*.28} ${y+r*.28} L${x} ${y+r} L${x-r*.28} ${y+r*.28} L${x-r} ${y} L${x-r*.28} ${y-r*.28} Z" fill="${c}"/>`;
+const lantern=(x,y,c="#ffb84d",s=1)=>`<g transform="translate(${x} ${y}) scale(${s})"><line x1="0" y1="-26" x2="0" y2="-12" stroke="#5b4326" stroke-width="2"/><ellipse cx="0" cy="0" rx="13" ry="15" fill="${c}"/><path d="M-13 0 Q0 6 13 0 M-9 -11 Q0 -5 9 -11 M-9 11 Q0 17 9 11" stroke="rgba(120,60,0,.45)" fill="none"/><rect x="-6" y="-17" width="12" height="5" rx="2" fill="#8a5a2b"/><rect x="-6" y="12" width="12" height="5" rx="2" fill="#8a5a2b"/><line x1="0" y1="17" x2="0" y2="26" stroke="#d94f4f" stroke-width="3"/></g>`;
+const blossom=(x,y,c="#ffb7d5")=>`<g fill="${c}">${[0,72,144,216,288].map(a=>`<ellipse cx="${x+6*Math.cos(a*Math.PI/180)}" cy="${y+6*Math.sin(a*Math.PI/180)}" rx="6" ry="4.4" transform="rotate(${a} ${x+6*Math.cos(a*Math.PI/180)} ${y+6*Math.sin(a*Math.PI/180)})"/>`).join("")}<circle cx="${x}" cy="${y}" r="3" fill="#fff3b0"/></g>`;
+const fox=(x,y,scarf="#7ee8fa",flip=1)=>`<g transform="translate(${x} ${y}) scale(${flip} 1)">
+  <path d="M14 34 Q44 40 40 8 Q38 -14 22 -6 Q34 12 14 20Z" fill="#f4f7ff"/><path d="M40 8 Q38 -14 22 -6 Q30 2 34 10Z" fill="#bfe3ff"/>
+  <ellipse cx="0" cy="26" rx="17" ry="19" fill="#ffffff"/>
+  <path d="M-15 14 Q0 24 15 14 L13 24 Q0 32 -13 24Z" fill="${scarf}"/>
+  <circle cx="0" cy="0" r="16" fill="#ffffff"/>
+  <path d="M-14 -9 L-18 -26 L-4 -16Z" fill="#ffffff"/><path d="M14 -9 L18 -26 L4 -16Z" fill="#ffffff"/>
+  <path d="M-13 -13 L-15 -21 L-8 -15Z" fill="#ffc7dd"/><path d="M13 -13 L15 -21 L8 -15Z" fill="#ffc7dd"/>
+  <circle cx="-6" cy="0" r="2.2" fill="#335"/><circle cx="6" cy="0" r="2.2" fill="#335"/>
+  <ellipse cx="0" cy="6" rx="3" ry="2.2" fill="#ff9db8"/>
+  <circle cx="-11" cy="6" r="3.4" fill="#ffd3e2" opacity=".8"/><circle cx="11" cy="6" r="3.4" fill="#ffd3e2" opacity=".8"/></g>`;
+const tree=(x,y)=>`<g><path d="M${x} ${y} Q${x-6} ${y-60} ${x-34} ${y-92} M${x} ${y-30} Q${x+26} ${y-62} ${x+44} ${y-84} M${x} ${y} L${x} ${y-70}" stroke="#4a3226" stroke-width="9" fill="none" stroke-linecap="round"/></g>`;
+
+/* ---------- scenes: v=0 original, v=1 altered ---------- */
+function scenePlum(v){return `
+<rect width="400" height="300" fill="#16224a"/>
+${[[30,36],[70,20],[120,44],[210,26],[260,52],[370,30],[330,70],[160,18],[50,80],[300,20]].map(p=>S(p[0],p[1])).join("")}
+${v?S(96,64,2.6,"#ffe9a8"):star(96,64,8)}
+<circle cx="338" cy="52" r="26" fill="#fdf6d8"/><circle cx="338" cy="52" r="34" fill="#fdf6d8" opacity=".18"/>
+${v?"":star(338,52,7,"#f5c95e")}
+<path d="M0 196 L90 128 L170 190 L250 122 L400 200 L400 300 L0 300Z" fill="#22335f"/>
+<path d="M0 236 Q120 208 220 232 T400 228 L400 300 L0 300Z" fill="#eaf2ff"/>
+<path d="M0 252 Q140 232 400 250 L400 300 L0 300Z" fill="#ffffff"/>
+${tree(92,252)}
+${blossom(58,158)}${blossom(84,140)}${blossom(118,150)}${blossom(136,168)}${blossom(70,182)}${blossom(104,176)}
+${v?"":blossom(46,196,"#ff8fb8")}
+${lantern(196,120)}${lantern(258,104,v?"#7ee8fa":"#ffb84d",.85)}
+<path d="M170 96 Q226 78 292 92" stroke="#8a5a2b" stroke-width="2" fill="none"/>
+<ellipse cx="316" cy="258" rx="34" ry="10" fill="#dbe9ff"/>
+<circle cx="316" cy="232" r="17" fill="#fff"/><circle cx="316" cy="208" r="12" fill="#fff"/>
+<circle cx="312" cy="206" r="1.8" fill="#335"/><circle cx="320" cy="206" r="1.8" fill="#335"/>
+<path d="M316 210 L328 213 L316 215Z" fill="#ff8c42"/>
+${v?`<rect x="303" y="190" width="26" height="7" rx="3" fill="#d94f4f"/><rect x="308" y="176" width="16" height="15" rx="3" fill="#d94f4f"/>`:`<path d="M302 198 Q316 186 330 198 L326 204 Q316 196 306 204Z" fill="#7ee8fa"/>`}
+${fox(206,224,v?"#ff9db8":"#7ee8fa")}
+${v?"":star(160,262,6)}
+${[[40,272],[356,282],[120,286],[268,278]].map(p=>S(p[0],p[1],2.4,"#bcd7ff")).join("")}`;}
+
+function sceneRoom(v){return `
+<rect width="400" height="300" fill="#2b2a4a"/>
+<rect y="226" width="400" height="74" fill="#5b4326"/><path d="M0 226 H400" stroke="#7a5a36" stroke-width="4"/>
+<rect x="34" y="34" width="118" height="128" rx="10" fill="#16224a" stroke="#8a5a2b" stroke-width="7"/>
+<line x1="93" y1="34" x2="93" y2="162" stroke="#8a5a2b" stroke-width="5"/><line x1="34" y1="98" x2="152" y2="98" stroke="#8a5a2b" stroke-width="5"/>
+<circle cx="66" cy="66" r="15" fill="#fdf6d8"/>${v?"":star(66,66,5,"#f5c95e")}
+${S(122,56)}${S(126,128)}${S(52,132)}${v?S(118,84,2.6,"#ffe9a8"):star(118,84,7)}
+<rect x="196" y="52" width="150" height="10" rx="4" fill="#8a5a2b"/>
+${[0,1,2,3,4].map(i=>`<rect x="${206+i*22}" y="${52-(26+((i*7)%12))}" width="16" height="${26+((i*7)%12)}" rx="2" fill="${["#d94f4f","#4d96ff","#6bcb77","#ffd95e","#b983ff"][i]}"/>`).join("")}
+${v?`<circle cx="330" cy="38" r="11" fill="#ffb7d5"/><path d="M330 27 Q338 14 348 20 Q340 30 330 27Z" fill="#6bcb77"/>`:`<rect x="320" y="24" width="20" height="28" rx="3" fill="#ff9db8"/><circle cx="330" cy="38" r="6" fill="#fff3b0"/>`}
+<rect x="196" y="118" width="150" height="10" rx="4" fill="#8a5a2b"/>
+${lantern(224,150,"#ffb84d",.8)}${lantern(316,150,v?"#b983ff":"#ffb84d",.8)}
+<ellipse cx="270" cy="152" rx="20" ry="13" fill="#7ee8fa"/><path d="M256 146 Q270 128 284 146" stroke="#4d96ff" stroke-width="5" fill="none"/>
+<circle cx="263" cy="150" r="2.4" fill="#335"/><circle cx="277" cy="150" r="2.4" fill="#335"/>
+<rect x="44" y="196" width="120" height="14" rx="5" fill="#8a5a2b"/><rect x="56" y="210" width="10" height="34" fill="#6e4a26"/><rect x="142" y="210" width="10" height="34" fill="#6e4a26"/>
+<rect x="62" y="176" width="34" height="20" rx="3" fill="#fff"/><path d="M66 184 H92 M66 190 H88" stroke="#bcd7ff" stroke-width="2"/>
+<circle cx="126" cy="186" r="10" fill="${v?"#6bcb77":"#ffd95e"}"/><path d="M134 182 Q144 186 134 192" stroke="#8a5a2b" stroke-width="3" fill="none"/>
+${v?"":star(104,168,6)}
+<ellipse cx="262" cy="262" rx="96" ry="22" fill="#4d3a6e"/><ellipse cx="262" cy="262" rx="70" ry="15" fill="#5d4a86"/>
+${fox(262,196,v?"#ffd95e":"#7ee8fa")}
+<circle cx="344" cy="252" r="12" fill="#7ee8fa"/><path d="M334 244 Q344 236 354 244" stroke="#4d96ff" stroke-width="3" fill="none"/>
+${[[180,40],[366,196],[24,190]].map(p=>S(p[0],p[1],2.2,"#ffe9a8")).join("")}`;}
+
+function sceneFest(v){return `
+<rect width="400" height="300" fill="#1b1f42"/>
+${[[24,28],[84,16],[150,34],[230,18],[306,40],[376,22],[52,64],[352,74]].map(p=>S(p[0],p[1])).join("")}
+<circle cx="52" cy="52" r="20" fill="#fdf6d8"/>${v?star(52,52,6,"#f5c95e"):""}
+<path d="M0 70 Q200 34 400 70" stroke="#8a5a2b" stroke-width="2.5" fill="none"/>
+${lantern(70,86,"#ff8fb8",.9)}${lantern(140,74,"#ffb84d",.9)}${lantern(210,70,v?"#6bcb77":"#7ee8fa",.9)}${lantern(280,74,"#b983ff",.9)}${lantern(348,86,"#ffd95e",.9)}
+<path d="M0 240 Q200 218 400 240 L400 300 L0 300Z" fill="#eaf2ff"/>
+<g><rect x="36" y="168" width="104" height="66" fill="#7a4a2e"/><path d="M28 170 L88 138 L148 170Z" fill="#d94f4f"/><rect x="52" y="188" width="72" height="30" fill="#fff3d6"/>
+${[0,1,2].map(i=>`<circle cx="${66+i*22}" cy="203" r="8" fill="${["#ff9db8","#ffd95e","#7ee8fa"][i]}"/>`).join("")}
+<rect x="58" y="146" width="60" height="18" rx="4" fill="#fff"/><text x="88" y="160" text-anchor="middle" font-size="13" fill="#d94f4f" font-weight="bold">${v?"糰子":"湯圓"}</text></g>
+<g><rect x="262" y="168" width="104" height="66" fill="#5b4326"/><path d="M254 170 L314 138 L374 170Z" fill="#4d96ff"/><rect x="278" y="188" width="72" height="30" fill="#e6f4ff"/>
+${lantern(296,202,"#ffb84d",.55)}${lantern(330,202,v?"#ff8fb8":"#ffb84d",.55)}
+<rect x="284" y="146" width="60" height="18" rx="4" fill="#fff"/><text x="314" y="160" text-anchor="middle" font-size="13" fill="#4d96ff" font-weight="bold">燈籠</text></g>
+${fox(200,214,v?"#ff9db8":"#ffd95e")}
+${v?"":star(200,168,7)}
+<circle cx="168" cy="252" r="9" fill="#fff"/><circle cx="168" cy="238" r="6.5" fill="#fff"/>
+<path d="M160 234 Q168 226 176 234" stroke="#7ee8fa" stroke-width="4" fill="none"/>
+${blossom(238,150)}${v?blossom(238,182,"#7ee8fa"):blossom(238,182)}
+${[[30,268],[370,272],[120,282],[300,286]].map(p=>S(p[0],p[1],2.4,"#bcd7ff")).join("")}`;}
+
+const LEVELS=[
+ {name:"1 · 月下梅園",scene:scenePlum,diffs:[
+   {x:96,y:64,label:"星星變小了"},{x:338,y:52,label:"月亮上的星星不見了"},
+   {x:46,y:196,label:"少了一朵梅花"},{x:258,y:104,label:"燈籠變色了"},
+   {x:206,y:238,label:"沫月的圍巾變色了"},{x:316,y:196,label:"雪人的帽子換了"},
+   {x:160,y:262,label:"雪地上的星星不見了"}]},
+ {name:"2 · 沫月的房間",scene:sceneRoom,diffs:[
+   {x:66,y:66,label:"窗外月亮上的星星不見了"},{x:118,y:84,label:"窗邊的星星變小了"},
+   {x:330,y:38,label:"書架上的東西換了"},{x:316,y:150,label:"右邊燈籠變色了"},
+   {x:126,y:186,label:"杯子變色了"},{x:104,y:168,label:"桌上的星星不見了"},
+   {x:262,y:210,label:"沫月的圍巾變色了"}]},
+ {name:"3 · 冬日燈會",scene:sceneFest,diffs:[
+   {x:52,y:52,label:"月亮上多了星星"},{x:210,y:70,label:"中間燈籠變色了"},
+   {x:88,y:155,label:"招牌的字換了"},{x:330,y:202,label:"攤位燈籠變色了"},
+   {x:200,y:228,label:"沫月的圍巾變色了"},{x:200,y:168,label:"頭上的星星不見了"},
+   {x:238,y:182,label:"梅花變色了"}]}
+];
+
+/* ---------- game state ---------- */
+let level=0,found=new Set(),misses=0,hints=3,score=0,seconds=0,timer=null,sound=true,locked=false;
+const $=id=>document.getElementById(id);
+function beep(f,d=.12,type="sine",g=.08){if(!sound)return;try{const ctx=beep.ctx||(beep.ctx=new(window.AudioContext||window.webkitAudioContext)());const o=ctx.createOscillator(),gn=ctx.createGain();o.type=type;o.frequency.value=f;gn.gain.setValueAtTime(g,ctx.currentTime);gn.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+d);o.connect(gn).connect(ctx.destination);o.start();o.stop(ctx.currentTime+d);}catch(e){}}
+function fmt(s){return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
+function render(){
+  const L=LEVELS[level];
+  $("levelName").textContent=L.name;
+  $("found").textContent=found.size+" / "+L.diffs.length;
+  $("miss").textContent=misses;$("score").textContent=score;$("hints").textContent=hints;
+  $("hintBtn").disabled=hints<=0||locked;
+  for(const [id,v] of [["left",0],["right",1]]){
+    $(id).innerHTML=`<svg viewBox="0 0 400 300" role="img" aria-label="${L.name}">${L.scene(v)}</svg>`+
+      [...found].map(i=>{const d=L.diffs[i];return `<div class="marker" style="left:${d.x/4}%;top:${d.y/3}%;width:13%;aspect-ratio:1"></div>`;}).join("");
+  }
+}
+function startLevel(i,keepScore){
+  level=i;found=new Set();misses=0;hints=3;seconds=0;locked=false;
+  if(!keepScore)score=0;
+  $("time").textContent="0:00";$("overlay").style.display="none";
+  $("msg").textContent=LEVELS[i].name+"：找出 "+LEVELS[i].diffs.length+" 處不同，點左邊或右邊都可以～";
+  render();clearInterval(timer);
+  timer=setInterval(()=>{seconds++;$("time").textContent=fmt(seconds);},1000);
+}
+function onTap(side,e){
+  if(locked)return;
+  const rect=e.currentTarget.getBoundingClientRect();
+  const x=(e.clientX-rect.left)/rect.width*400, y=(e.clientY-rect.top)/rect.height*300;
+  const L=LEVELS[level];
+  const hit=L.diffs.findIndex((d,i)=>!found.has(i)&&Math.hypot(d.x-x,d.y-y)<=30);
+  if(hit>=0){
+    found.add(hit);score+=100;beep(880,.14);setTimeout(()=>beep(1320,.16),90);
+    $("msg").textContent="找到啦！"+L.diffs[hit].label+" ✨（"+found.size+" / "+L.diffs.length+"）";
+    render();
+    if(found.size===L.diffs.length)finish();
+  }else{
+    misses++;score=Math.max(0,score-15);beep(196,.18,"triangle",.06);
+    $("msg").textContent="這裡一樣喔，再仔細看看月塵～（失誤 -15 分）";
+    e.currentTarget.classList.remove("shake");void e.currentTarget.offsetWidth;e.currentTarget.classList.add("shake");
+    render();
+  }
+}
+function finish(){
+  locked=true;clearInterval(timer);
+  const bonus=Math.max(0,300-seconds*2);score+=bonus;
+  const stars=misses===0?3:misses<=3?2:1;
+  beep(1046,.2);setTimeout(()=>beep(1318,.2),150);setTimeout(()=>beep(1568,.3),300);
+  const last=level===LEVELS.length-1;
+  $("stars").textContent="★".repeat(stars)+"☆".repeat(3-stars);
+  $("ovTitle").textContent=last?"全部找完啦，月塵大師！🌙":"過關啦！";
+  $("ovText").textContent=`${LEVELS[level].name} 用了 ${fmt(seconds)}、失誤 ${misses} 次，時間獎勵 +${bonus} 分，目前總分 ${score}。`;
+  $("nextBtn").textContent=last?"↺ 從第一關再玩":"下一關 →";
+  render();setTimeout(()=>$("overlay").style.display="flex",650);
+}
+$("left").addEventListener("click",e=>onTap(0,e));
+$("right").addEventListener("click",e=>onTap(1,e));
+$("hintBtn").onclick=()=>{
+  if(hints<=0||locked)return;
+  const L=LEVELS[level],rest=L.diffs.map((d,i)=>i).filter(i=>!found.has(i));
+  if(!rest.length)return;
+  hints--;score=Math.max(0,score-30);beep(660,.15);
+  const d=L.diffs[rest[0]];
+  for(const id of["left","right"]){
+    const m=document.createElement("div");m.className="marker hint";
+    m.style.cssText=`left:${d.x/4}%;top:${d.y/3}%;width:15%;aspect-ratio:1`;
+    $(id).appendChild(m);setTimeout(()=>m.remove(),1900);
+  }
+  $("msg").textContent="提示：圈圈那附近有一處不同（-30 分）";render();
+  /* render() rebuilt the boards; re-add hint markers */
+  for(const id of["left","right"]){
+    const m=document.createElement("div");m.className="marker hint";
+    m.style.cssText=`left:${d.x/4}%;top:${d.y/3}%;width:15%;aspect-ratio:1`;
+    $(id).appendChild(m);setTimeout(()=>m.remove(),1900);
+  }
+};
+$("restartBtn").onclick=()=>startLevel(level,true);
+$("soundBtn").onclick=e=>{sound=!sound;e.target.textContent=sound?"🔊 音效開":"🔇 音效關";};
+$("nextBtn").onclick=()=>startLevel(level===LEVELS.length-1?0:level+1,level!==LEVELS.length-1);
+startLevel(0,false);
+</script>
+</body>
+</html>
